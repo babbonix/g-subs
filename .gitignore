@@ -1,2 +1,19 @@
+# Videos, rendered clips, subtitles, and clip sidecars
+movies/
 
-movies
+# Scratch output
+remove_this.txt
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/

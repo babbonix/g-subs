@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Clip Marker Studio</title>
+  <meta name="description" content="Mark start and end points in a video and save them as reusable clip definitions.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Gentium+Book+Plus:ital,wght@0,400;0,700;1,400&family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app">
+    <header class="masthead">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">C</span>
+        <div class="brand-copy">
+          <h1>Clip Marker Studio</h1>
+          <p class="video-name" id="video-name">Loading videos…</p>
+        </div>
+      </div>
+      <div class="source-picker">
+        <label for="video-select">Video</label>
+        <select id="video-select" disabled>
+          <option value="">No videos found</option>
+        </select>
+      </div>
+    </header>
+
+    <section class="stage" aria-label="Video and clip markers">
+      <div class="screen">
+        <video id="video" controls preload="metadata" playsinline></video>
+      </div>
+
+      <div class="timeline-panel">
+        <div class="timeline-head">
+          <div class="timeline-copy">
+            <span class="panel-label">Timeline</span>
+            <span class="timeline-summary" id="timeline-summary">No video loaded</span>
+          </div>
+          <div class="timeline-tools">
+            <div class="timeline-legend" aria-hidden="true">
+              <span class="legend-item"><span class="legend-swatch legend-swatch-pending"></span>New clip</span>
+              <span class="legend-item"><span class="legend-swatch legend-swatch-clip"></span>Saved clip</span>
+            </div>
+            <button class="timeline-fit" id="timeline-fit" type="button" disabled>Fit all</button>
+          </div>
+        </div>
+
+        <div class="timeline" id="timeline" role="slider" aria-label="Video timeline" aria-valuemin="0" aria-valuenow="0" aria-valuemax="0" tabindex="0">
+          <div class="timeline-playhead" id="timeline-playhead"></div>
+        </div>
+
+        <div class="timeline-foot">
+          <span class="timeline-current" id="timeline-current">00:00.0</span>
+          <span class="timeline-hint" id="timeline-hint">Click the timeline to seek · drag clip edges to resize</span>
+          <span class="timeline-duration" id="timeline-duration">00:00.0</span>
+        </div>
+      </div>
+
+      <div class="marker-panel">
+        <div class="marker-head">
+          <div class="marker-copy">
+            <span class="panel-label">New clip</span>
+            <span class="marker-range" id="marker-range">No markers set</span>
+          </div>
+          <div class="marker-actions">
+            <button class="marker-button" id="marker-start" type="button" disabled>Set start</button>
+            <button class="marker-button" id="marker-end" type="button" disabled>Set end</button>
+            <button class="marker-button marker-primary" id="marker-add" type="button" disabled>Add clip</button>
+            <button class="marker-clear" id="marker-clear" type="button" disabled>Clear</button>
+          </div>
+        </div>
+        <p class="marker-hint">Markers only define a clip. They never loop or interrupt playback.</p>
+      </div>
+    </section>
+
+    <aside class="clips-panel" aria-label="Saved clips">
+      <div class="clips-header">
+        <div>
+          <h2>Clips</h2>
+          <p class="clips-count" id="clips-count">0 clips</p>
+        </div>
+        <span class="save-status" id="save-status"><span class="save-dot" aria-hidden="true"></span><span id="save-text">Ready</span></span>
+      </div>
+
+      <div class="clips-scroll" id="clips-scroll">
+        <div class="clips-list" id="clips-list"></div>
+        <p class="clips-empty" id="clips-empty">No clips yet. Set a start and end marker, then add a clip.</p>
+      </div>
+
+      <div class="clips-footer">
+        <p class="export-hint">Export with <code>python3 make_clips.py</code></p>
+        <p class="export-detail" id="export-detail">Clips are written to <code>movies/&lt;video&gt;/clips/</code>.</p>
+      </div>
+    </aside>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
