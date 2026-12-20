@@ -1,0 +1,51 @@
+# Transcription service on the mini PC. service/deploy.sh copies the code to ~/g-subs/src and runs
+# this file with --project-directory ~/g-subs, so ./data, ./models and .env live outside the code.
+# Temperatures and power are read from /sys/class/hwmon, which containers see read-only.
+name: g-subs
+
+services:
+  subs:
+    build:
+      context: ./src
+      dockerfile: service/Dockerfile
+    image: g-subs:latest
+    container_name: g-subs
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      MODELS_DIR: /models
+      METRICS_FILE: /metrics/gsubs.prom
+    ports:
+      - "127.0.0.1:8811:8000"   # only cloudflared talks to it
+    devices:
+      - /dev/dri/renderD128:/dev/dri/renderD128   # Radeon 760M through Vulkan
+    group_add:
+      - "${RENDER_GID:-992}"
+      - "${VIDEO_GID:-44}"
+    user: "${GSUBS_UID:-1000}:${GSUBS_GID:-1000}"
+    volumes:
+      - ./data:/data
+      - ./models:/models:ro
+      - ${METRICS_DIR:-/home/davide/ops/metrics}:/metrics
+    tmpfs:
+      - /tmp:size=512m
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    # Leave the box usable for its other apps: transcription is mostly GPU work,
+    # the CPU is only needed for ffmpeg and the decoder's bookkeeping.
+    cpus: 4
+    cpu_shares: 256
+    mem_limit: 6g
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "/opt/venv/bin/python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/api/health',timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}

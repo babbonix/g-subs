@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sottotitoli · mini PC</title>
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap bar">
+    <h1>Sottotitoli</h1>
+    <span id="who" class="muted"></span>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="signin" class="card" hidden>
+    <h2>Accedi per continuare</h2>
+    <p id="signin-msg">Usa l'account del homelab di Davide. Se non ce l'hai, chiedigli un invito.</p>
+    <a id="signin-link" class="button primary" href="#">Accedi</a>
+  </section>
+
+  <div id="app" hidden>
+    <section class="status" id="status" aria-live="polite">
+      <div><span class="k">Mini PC</span><b id="s-temp">–</b><span class="muted" id="s-gpu"></span></div>
+      <div><span class="k">Consumo</span><b id="s-power">–</b></div>
+      <div><span class="k">Coda</span><b id="s-queue">–</b><span class="muted" id="s-eta"></span></div>
+      <div><span class="k">Spazio</span><b id="s-disk">–</b><div class="meter"><i id="s-disk-bar"></i></div></div>
+    </section>
+
+    <section class="card">
+      <h2>Carica video o audio</h2>
+      <label class="drop" id="drop" for="files">
+        <input type="file" id="files" multiple accept="video/*,audio/*,.mkv,.mp4,.mov,.m4a,.flac,.wav,.mp3">
+        <span><b>Trascina qui i file</b> o tocca per sceglierli</span>
+        <span class="muted">Clip o film interi. Il video viene cancellato subito dopo aver estratto l'audio.</span>
+      </label>
+      <div class="opts">
+        <label>Lingua <select id="language"></select></label>
+        <label>Modello <select id="preset"></select></label>
+      </div>
+      <details>
+        <summary>Glossario del film (facoltativo)</summary>
+        <p class="muted">Un nome per riga, come va scritto. Per correggere una forma sbagliata: <code>Τζούτι Χόμπς =&gt; Τζούντι Χοπς</code>.</p>
+        <textarea id="glossary" rows="5" placeholder="Τζούντι Χοπς&#10;Νικ Γουάιλντ&#10;Ζωούπολη"></textarea>
+      </details>
+      <ul id="uploads" class="uploads"></ul>
+    </section>
+
+    <section class="card">
+      <div class="row-head">
+        <h2>Lavori</h2>
+        <label id="all-wrap" class="muted" hidden><input type="checkbox" id="all"> mostra tutti</label>
+      </div>
+      <p id="empty" class="muted" hidden>Nessun lavoro ancora: carica un file qui sopra.</p>
+      <ul id="jobs" class="jobs"></ul>
+    </section>
+
+    <section class="card" id="editor" hidden>
+      <div class="row-head">
+        <h2 id="ed-title">Revisione</h2>
+        <div class="actions">
+          <button id="ed-save" class="primary">Salva</button>
+          <button id="ed-close">Chiudi</button>
+        </div>
+      </div>
+      <p class="muted"><span id="ed-count"></span> · le righe segnate vanno controllate.</p>
+      <ol id="cues" class="cues"></ol>
+    </section>
+
+    <section class="card">
+      <details>
+        <summary>Usarlo da terminale (make_subtitles.py)</summary>
+        <p class="muted">Crea un token personale e impostalo prima di lanciare lo script: l'audio delle clip viene estratto sul tuo computer e caricato già leggero.</p>
+        <pre id="cli-example">export GSUBS_URL=<span id="origin"></span>
+export GSUBS_TOKEN=gst_…
+python3 make_subtitles.py --engine remote</pre>
+        <div class="opts">
+          <input id="token-label" placeholder="Nome del token, es. Mac di Matteo" maxlength="60">
+          <button id="token-new">Crea token</button>
+        </div>
+        <p id="token-out" class="token" hidden></p>
+        <ul id="tokens" class="tokens"></ul>
+      </details>
+    </section>
+  </div>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>
