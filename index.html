@@ -76,23 +76,57 @@
       </div>
     </section>
 
-    <aside class="clips-panel" aria-label="Saved clips">
-      <div class="clips-header">
-        <div>
-          <h2>Clips</h2>
-          <p class="clips-count" id="clips-count">0 clips</p>
+    <aside class="clips-panel" aria-label="Clips and subtitles">
+      <div class="panel-tabs" role="tablist" aria-label="Panel">
+        <button class="panel-tab is-active" id="tab-clips" type="button" role="tab" aria-selected="true" aria-controls="clips-view" data-view="clips">Clips</button>
+        <button class="panel-tab" id="tab-subs" type="button" role="tab" aria-selected="false" aria-controls="subs-view" data-view="subs">Sottotitoli <span class="panel-tab-badge" id="subs-badge" hidden></span></button>
+      </div>
+
+      <div class="panel-view" id="clips-view" role="tabpanel" aria-labelledby="tab-clips">
+        <div class="clips-header">
+          <div>
+            <h2>Clips</h2>
+            <p class="clips-count" id="clips-count">0 clips</p>
+          </div>
+          <span class="save-status" id="save-status"><span class="save-dot" aria-hidden="true"></span><span id="save-text">Ready</span></span>
         </div>
-        <span class="save-status" id="save-status"><span class="save-dot" aria-hidden="true"></span><span id="save-text">Ready</span></span>
+
+        <div class="clips-scroll" id="clips-scroll">
+          <div class="clips-list" id="clips-list"></div>
+          <p class="clips-empty" id="clips-empty">No clips yet. Set a start and end marker, then add a clip.</p>
+        </div>
+
+        <div class="clips-footer">
+          <p class="export-hint">Export with <code>python3 make_clips.py</code></p>
+          <p class="export-detail" id="export-detail">Clips are written to <code>movies/&lt;video&gt;/clips/</code>.</p>
+        </div>
       </div>
 
-      <div class="clips-scroll" id="clips-scroll">
-        <div class="clips-list" id="clips-list"></div>
-        <p class="clips-empty" id="clips-empty">No clips yet. Set a start and end marker, then add a clip.</p>
-      </div>
+      <div class="panel-view" id="subs-view" role="tabpanel" aria-labelledby="tab-subs" hidden>
+        <div class="clips-header">
+          <div>
+            <h2>Sottotitoli</h2>
+            <p class="clips-count" id="subs-count">Nessun sottotitolo</p>
+          </div>
+          <span class="save-status" id="subs-save-status"><span class="save-dot" aria-hidden="true"></span><span id="subs-save-text">Pronto</span></span>
+        </div>
 
-      <div class="clips-footer">
-        <p class="export-hint">Export with <code>python3 make_clips.py</code></p>
-        <p class="export-detail" id="export-detail">Clips are written to <code>movies/&lt;video&gt;/clips/</code>.</p>
+        <div class="subs-toolbar">
+          <button class="subs-button" id="subs-add" type="button" disabled>Aggiungi al playhead</button>
+          <button class="subs-button" id="subs-next-flag" type="button" disabled>Prossima segnalata</button>
+          <button class="subs-button" id="subs-undo" type="button" disabled title="Annulla l’ultima modifica (Ctrl/Cmd+Z)">Annulla</button>
+          <button class="subs-button subs-review" id="subs-reviewed" type="button" aria-pressed="false" disabled>Segna come rivisto</button>
+        </div>
+
+        <div class="clips-scroll" id="subs-scroll">
+          <div class="clips-list" id="subs-list"></div>
+          <p class="clips-empty" id="subs-empty">Nessun file .srt per questo video. Genera i sottotitoli con <code>make_subtitles.py</code> oppure aggiungi una battuta al playhead.</p>
+        </div>
+
+        <div class="clips-footer">
+          <p class="export-hint">Le modifiche si salvano da sole nel file <code>.srt</code></p>
+          <p class="export-detail" id="subs-detail">L’originale viene conservato come <code>.orig.srt</code> alla prima modifica.</p>
+        </div>
       </div>
     </aside>
   </main>
