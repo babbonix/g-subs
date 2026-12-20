@@ -102,6 +102,46 @@ def unique_name(name: str, used: set[str]) -> str:
     return candidate
 
 
+def clips_dir(video: Path) -> Path:
+    return video.parent / video.stem / "clips"
+
+
+def plan_clips(clips: list[Any], duration: float | None) -> list[dict[str, Any]]:
+    """Each clip definition with its clamped range and output file name.
+
+    Shared with make_subtitles.py, which slices a whole-film transcript into
+    the same file names.
+    """
+    used_names: set[str] = set()
+    plan: list[dict[str, Any]] = []
+    for index, clip in enumerate(clips):
+        item: dict[str, Any] = {"index": index, "label": f"clip {index + 1}", "error": None}
+        plan.append(item)
+        if not isinstance(clip, dict):
+            item["error"] = "not an object"
+            continue
+        label = str(clip.get("label") or f"clip_{index + 1}").strip()
+        item["label"] = label
+        try:
+            start = float(clip["start"])
+            end = float(clip["end"])
+        except (KeyError, TypeError, ValueError):
+            item["error"] = "invalid timestamps"
+            continue
+        if not math.isfinite(start) or not math.isfinite(end):
+            item["error"] = "invalid timestamps"
+            continue
+        start = max(0.0, start)
+        if duration is not None:
+            start = min(start, duration)
+            end = min(end, duration)
+        if end - start < 0.05:
+            item["error"] = "clip is empty"
+            continue
+        item.update(start=start, end=end, filename=unique_name(sanitize_label(label, index), used_names) + ".mp4")
+    return plan
+
+
 def render_clip(
     video: Path,
     output: Path,
@@ -163,7 +203,7 @@ def process_video(video: Path, args: argparse.Namespace) -> int:
         return 0
 
     duration = probe_duration(video)
-    output_dir = video.parent / video.stem / "clips"
+    output_dir = clips_dir(video)
     if not args.dry_run:
         output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -172,41 +212,16 @@ def process_video(video: Path, args: argparse.Namespace) -> int:
     if duration:
         print(f"  source duration {duration:.3f}s")
 
-    used_names: set[str] = set()
     rendered = 0
     skipped = 0
 
-    for index, clip in enumerate(clips):
-        if not isinstance(clip, dict):
-            print(f"  ! clip {index + 1}: not an object, skipping.", file=sys.stderr)
+    for item in plan_clips(clips, duration):
+        index, label = item["index"], item["label"]
+        if item["error"]:
+            print(f"  ! {label}: {item['error']}, skipping.", file=sys.stderr)
             skipped += 1
             continue
-
-        label = str(clip.get("label") or f"clip_{index + 1}").strip()
-        try:
-            start = float(clip["start"])
-            end = float(clip["end"])
-        except (KeyError, TypeError, ValueError):
-            print(f"  ! {label}: invalid timestamps, skipping.", file=sys.stderr)
-            skipped += 1
-            continue
-
-        if not math.isfinite(start) or not math.isfinite(end):
-            print(f"  ! {label}: invalid timestamps, skipping.", file=sys.stderr)
-            skipped += 1
-            continue
-
-        start = max(0.0, start)
-        if duration is not None:
-            start = min(start, duration)
-            end = min(end, duration)
-
-        if end - start < 0.05:
-            print(f"  ! {label}: clip is empty, skipping.", file=sys.stderr)
-            skipped += 1
-            continue
-
-        filename = unique_name(sanitize_label(label, index), used_names) + ".mp4"
+        start, end, filename = item["start"], item["end"], item["filename"]
         output = output_dir / filename
 
         if output.exists() and not args.overwrite:
