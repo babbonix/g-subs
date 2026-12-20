@@ -343,9 +343,25 @@ async def _headers(request: Request, call_next):
     return response
 
 
+def _page() -> str:
+    """index.html with each asset URL carrying a hash of its content.
+
+    Cloudflare caches /static for hours; a new URL per version means a deploy
+    is visible at once, with no stale stylesheet under new markup.
+    """
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    for name in ("styles.css", "app.js"):
+        digest = hashlib.sha256((WEB / name).read_bytes()).hexdigest()[:10]
+        html = html.replace(f"/static/{name}", f"/static/{name}?v={digest}")
+    return html
+
+
+PAGE = _page()
+
+
 @app.get("/")
-def index() -> FileResponse:
-    return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
+def index() -> Response:
+    return Response(PAGE, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache"})
 
 
 app.mount("/static", StaticFiles(directory=WEB), name="static")

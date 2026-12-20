@@ -5,6 +5,8 @@
   var me = null;
   var jobs = [];
   var editing = null;
+  var TONES = { done: "ok", failed: "danger", canceled: "", queued: "", uploading: "live", uploaded: "",
+    extracting: "live", transcribing: "live" };
   var LABELS = {
     uploading: "in caricamento", uploaded: "caricato", extracting: "estraggo l'audio", queued: "in coda",
     transcribing: "trascrivo", done: "pronto", failed: "errore", canceled: "annullato"
@@ -70,6 +72,8 @@
     api("/api/me").then(function (data) {
       me = data;
       $("who").textContent = data.email;
+      $("avatar").textContent = data.email.split(/[@._-]+/).filter(Boolean).slice(0, 2)
+        .map(function (w) { return w[0].toUpperCase(); }).join("") || "•";
       $("app").hidden = false;
       $("origin").textContent = location.origin;
       $("all-wrap").hidden = !data.admin;
@@ -112,7 +116,8 @@
       $("s-queue").textContent = s.queue ? s.queue + (s.queue === 1 ? " lavoro" : " lavori") : "libera";
       $("s-eta").textContent = s.queue ? dur(s.queue_audio) + " di audio, circa " + dur(s.queue_eta) : "";
       var d = s.disk;
-      $("s-disk").textContent = bytes(d.used) + " di " + bytes(d.quota);
+      $("s-disk").textContent = bytes(d.used);
+      $("s-disk-of").textContent = "di " + bytes(d.quota) + " · " + bytes(d.host_free) + " liberi sul disco";
       $("s-disk-bar").style.width = Math.min(100, (d.used / d.quota) * 100).toFixed(1) + "%";
     }).catch(function () {});
   }
@@ -136,7 +141,7 @@
     try { localStorage.setItem("gsubs-glossary", $("glossary").value); } catch (e) {}
     Array.prototype.forEach.call(list, function (file) {
       var bar = el("i");
-      var note = el("span", { class: "muted", text: "in attesa" });
+      var note = el("span", { class: "muted small", text: "in attesa" });
       var item = el("li", {}, [
         el("div", { class: "line" }, [el("span", { class: "name", text: file.name }), note]),
         el("div", { class: "progress" }, [bar])
@@ -244,19 +249,19 @@
       if (me.admin && j.owner !== me.email) info.push(j.owner);
       var actions = el("div", { class: "actions" });
       if (j.status === "done") {
-        actions.appendChild(el("a", { class: "button small primary", href: "/api/jobs/" + j.id + "/subtitles?format=srt", text: "Scarica .srt" }));
-        actions.appendChild(el("a", { class: "button small", href: "/api/jobs/" + j.id + "/subtitles?format=vtt", text: ".vtt" }));
-        actions.appendChild(el("button", { class: "small", text: "Rivedi", onclick: function () { openEditor(j); } }));
+        actions.appendChild(el("a", { class: "btn sm primary", href: "/api/jobs/" + j.id + "/subtitles?format=srt", text: "Scarica .srt" }));
+        actions.appendChild(el("a", { class: "btn sm ghost", href: "/api/jobs/" + j.id + "/subtitles?format=vtt", text: ".vtt" }));
+        actions.appendChild(el("button", { class: "btn sm ghost", text: "Rivedi", onclick: function () { openEditor(j); } }));
       }
       if (["failed", "canceled", "done"].indexOf(j.status) >= 0 && !j.audio_deleted) {
-        actions.appendChild(el("button", { class: "small", text: "Rifai", onclick: function () {
+        actions.appendChild(el("button", { class: "btn sm quiet", text: "Rifai", onclick: function () {
           act(j, "retry", "Trascrivere di nuovo? I sottotitoli attuali verranno sostituiti.");
         } }));
       }
       if (["uploaded", "extracting", "queued", "transcribing", "uploading"].indexOf(j.status) >= 0) {
-        actions.appendChild(el("button", { class: "small", text: "Annulla", onclick: function () { act(j, "cancel"); } }));
+        actions.appendChild(el("button", { class: "btn sm quiet", text: "Annulla", onclick: function () { act(j, "cancel"); } }));
       }
-      actions.appendChild(el("button", { class: "small", text: "Elimina", onclick: function () { removeJob(j); } }));
+      actions.appendChild(el("button", { class: "btn sm quiet danger", text: "Elimina", onclick: function () { removeJob(j); } }));
       var progress = null;
       if (j.status === "transcribing" || j.status === "uploading") {
         var pct = j.status === "uploading" ? j.received / j.size : j.progress;
@@ -265,10 +270,10 @@
       ul.appendChild(el("li", {}, [
         el("div", { class: "line" }, [
           el("span", { class: "name", text: j.name }),
-          el("span", { class: "pill " + j.status, text: LABELS[j.status] || j.status })
+          el("span", { class: "pill " + (TONES[j.status] || ""), text: LABELS[j.status] || j.status })
         ]),
         progress,
-        el("div", { class: "muted", text: info.join(" · ") + (j.note && j.status !== "done" ? (info.length ? " · " : "") + j.note : "") }),
+        el("div", { class: "muted small", text: info.join(" · ") + (j.note && j.status !== "done" ? (info.length ? " · " : "") + j.note : "") }),
         j.error ? el("div", { class: "err", text: j.error }) : null,
         actions
       ]));
@@ -301,8 +306,7 @@
 
   var flashTimer = null;
   function flash(text) {
-    var bar = $("flash") || document.body.appendChild(el("div", { id: "flash", role: "status",
-      style: "position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;max-width:90vw;z-index:9" }));
+    var bar = $("flash") || document.body.appendChild(el("div", { id: "flash", role: "status", class: "toast" }));
     bar.textContent = text;
     bar.hidden = false;
     clearTimeout(flashTimer);
@@ -361,7 +365,7 @@
         var when = t.last_used ? "usato " + new Date(t.last_used * 1000).toLocaleDateString("it-IT") : "mai usato";
         ul.appendChild(el("li", {}, [
           el("span", { text: (t.label || "token") + " · " + when }),
-          el("button", { class: "small", text: "Revoca", onclick: function () {
+          el("button", { class: "btn sm quiet danger", text: "Revoca", onclick: function () {
             api("/api/tokens/" + t.id, { method: "DELETE" }).then(loadTokens);
           } })
         ]));
@@ -372,7 +376,7 @@
   $("token-new").addEventListener("click", function () {
     api("/api/tokens", { method: "POST", json: { label: $("token-label").value } }).then(function (t) {
       $("token-out").hidden = false;
-      $("token-out").textContent = "Copialo adesso, non verrà più mostrato: " + t.token;
+      $("token-out").textContent = "Copialo adesso, non verrà più mostrato:\n" + t.token;
       $("token-label").value = "";
       loadTokens();
     }).catch(function (e) { flash(e.message); });
