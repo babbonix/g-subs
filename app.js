@@ -1254,12 +1254,7 @@
   function clipFolderForVideo(path) {
     var slash = path.lastIndexOf("/");
     var folder = slash === -1 ? "" : path.slice(0, slash + 1);
-    var name = slash === -1 ? path : path.slice(slash + 1);
-    var dot = name.lastIndexOf(".");
-    if (dot > 0) {
-      name = name.slice(0, dot);
-    }
-    return folder + name + "/clips";
+    return folder + "clips";
   }
 
   function findClip(id) {

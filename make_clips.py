@@ -7,7 +7,7 @@ Usage:
     python3 make_clips.py --dry-run        # show ffmpeg commands only
 
 Clip definitions are read from <video>.clips.json next to each video, and the
-finished MP4 files are written to <video-folder>/<video-name>/clips/. Existing
+finished MP4 files are written to the video's folder under clips/. Existing
 clip files are skipped unless --overwrite is passed.
 """
 
@@ -203,7 +203,11 @@ def process_video(video: Path, args: argparse.Namespace) -> int:
         return 0
 
     duration = probe_duration(video)
+<<<<<<< Updated upstream
     output_dir = clips_dir(video)
+=======
+    output_dir = video.parent / "clips"
+>>>>>>> Stashed changes
     if not args.dry_run:
         output_dir.mkdir(parents=True, exist_ok=True)
 

@@ -7,12 +7,18 @@ dialogue in the rendered clips with Whisper large-v3, locally or on the
 
 ## Workflow
 
-1. Put video files in this directory (for example under `movies/`).
+1. Put each video and its clip JSON in a folder named after the video, for
+   example `movies/foo/foo.mp4` and `movies/foo/foo.clips.json`.
 2. Start the studio server and define clips in the browser.
 3. Render clips with `make_clips.py`.
+<<<<<<< Updated upstream
 4. Generate `.srt` subtitles for the clips with `make_subtitles.py`, or
    transcribe the whole film once and cut it per clip with `--slice`.
 5. Review and fix the subtitles in the studio's **Sottotitoli** panel.
+=======
+4. Extract audio from the clips with `make_audio.py`.
+5. Generate `.srt` subtitles for the clips with `make_subtitles.py`.
+>>>>>>> Stashed changes
 
 ## Requirements
 
@@ -55,10 +61,23 @@ python3 make_clips.py --dry-run        # print ffmpeg commands only
 python3 make_clips.py --overwrite      # re-render existing clip files
 ```
 
-Rendered MP4s are written to `<video-folder>/<video-name>/clips/`, named from
-each clip label. Existing outputs are skipped unless `--overwrite` is passed.
+Rendered MP4s are written to the movie's `clips/` folder (for example
+`movies/foo/clips/`), named from each clip label. Existing outputs are skipped
+unless `--overwrite` is passed.
 Quality options: `--crf` (default `20`, lower is better) and `--preset`
 (default `veryfast`).
+
+## Extracting audio
+
+```bash
+python3 make_audio.py
+python3 make_audio.py movies/GR_zootopia-2/clips
+```
+
+By default this scans every `clips/` directory and extracts each clip's audio
+to a `.wav` file next to the clip with the same base name. Existing non-empty
+audio files are skipped. Use `--dry-run` to print ffmpeg commands without
+extracting anything.
 
 ## Generating subtitles
 
@@ -152,8 +171,13 @@ output as `<clip>.orig.srt`.
   plus `/api/subtitles.vtt` for the player)
 - `index.html`, `styles.css`, `app.js` — browser UI
 - `make_clips.py` — ffmpeg clip renderer
+<<<<<<< Updated upstream
 - `make_subtitles.py` — subtitle generator (engines, glossary, `--slice`)
 - `gsubs/` — shared core: engines, hallucination guard, glossary, subtitle
   formatting, chunking, thermal gate
 - `service/` — transcription as a service for the mini PC; see its README
+=======
+- `make_audio.py` — ffmpeg audio extractor
+- `make_subtitles.py` — Whisper subtitle generator
+>>>>>>> Stashed changes
 - `movies/` — ignored; holds your videos and generated clips/subtitles
