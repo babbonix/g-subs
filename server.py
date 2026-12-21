@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Local web server for the clip marker studio.
 
-Serves the static app, streams videos with byte-range support, and reads/writes
-the clip JSON sidecar stored next to each video.
+Serves the static app, streams videos with byte-range support, reads/writes
+the clip JSON sidecar stored next to each video, and reads/writes the .srt
+subtitles stored next to each rendered clip.
 """
 
 from __future__ import annotations
@@ -12,8 +13,11 @@ import json
 import math
 import mimetypes
 import os
+import re
+import shutil
 import tempfile
 import urllib.parse
+from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -28,11 +32,32 @@ STATIC_ROUTES = {
     "/app.js": "app.js",
 }
 SIDECAR_SUFFIX = ".clips.json"
-SKIP_DIRS = {".git", "clips", "__pycache__", "node_modules"}
+SUBTITLE_SUFFIX = ".srt"
+SUBTITLE_BACKUP_SUFFIX = ".orig.srt"
+SUBTITLE_META_SUFFIX = ".subs.json"
+CLIPS_DIR_NAME = "clips"
+SKIP_DIRS = {".git", "__pycache__", "node_modules", "gsubs", "service"}
+MAX_CUES = 5000
+MAX_CUE_TEXT = 2000
+SRT_TIME = re.compile(
+    r"(\d+):(\d{1,2}):(\d{1,2})[,.](\d{1,3})\s*-->\s*(\d+):(\d{1,2}):(\d{1,2})[,.](\d{1,3})"
+)
 
 
 def sidecar_path(video: Path) -> Path:
     return video.with_name(video.stem + SIDECAR_SUFFIX)
+
+
+def subtitle_path(video: Path) -> Path:
+    return video.with_name(video.stem + SUBTITLE_SUFFIX)
+
+
+def subtitle_backup_path(video: Path) -> Path:
+    return video.with_name(video.stem + SUBTITLE_BACKUP_SUFFIX)
+
+
+def subtitle_meta_path(video: Path) -> Path:
+    return video.with_name(video.stem + SUBTITLE_META_SUFFIX)
 
 
 def is_video(path: Path) -> bool:
@@ -77,13 +102,18 @@ def read_clips(sidecar: Path) -> list[dict[str, Any]]:
 
 
 def discover_videos() -> list[dict[str, Any]]:
+    """List source videos and rendered clips (files inside a clips/ folder)."""
     videos: list[dict[str, Any]] = []
     for dirpath, dirnames, filenames in os.walk(ROOT):
-        dirnames[:] = sorted(
-            name
-            for name in dirnames
-            if name not in SKIP_DIRS and not name.startswith(".")
-        )
+        in_clips_dir = Path(dirpath).name == CLIPS_DIR_NAME
+        if in_clips_dir:
+            dirnames[:] = []
+        else:
+            dirnames[:] = sorted(
+                name
+                for name in dirnames
+                if name not in SKIP_DIRS and not name.startswith(".")
+            )
         for filename in sorted(filenames):
             path = Path(dirpath) / filename
             if not is_video(path):
@@ -100,10 +130,195 @@ def discover_videos() -> list[dict[str, Any]]:
                     "name": path.name,
                     "size": size,
                     "clipCount": len(clips),
+                    "kind": "clip" if in_clips_dir else "source",
+                    "group": Path(dirpath).parent.name if in_clips_dir else "",
+                    "hasSubtitles": subtitle_path(path).is_file(),
+                    "reviewed": read_subtitle_meta(path).get("reviewed") is True,
                 }
             )
-    videos.sort(key=lambda item: item["path"].lower())
+    videos.sort(key=lambda item: (item["kind"] == "clip", item["path"].lower()))
     return videos
+
+
+def parse_srt_time(hours: str, minutes: str, seconds: str, millis: str) -> float:
+    return (
+        int(hours) * 3600
+        + int(minutes) * 60
+        + int(seconds)
+        + int(millis.ljust(3, "0")) / 1000
+    )
+
+
+def parse_srt(text: str) -> list[dict[str, Any]]:
+    cues: list[dict[str, Any]] = []
+    text = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+    for block in re.split(r"\n\s*\n", text):
+        lines = block.strip("\n").split("\n")
+        for index, line in enumerate(lines):
+            match = SRT_TIME.search(line)
+            if not match:
+                continue
+            start = parse_srt_time(*match.group(1, 2, 3, 4))
+            end = parse_srt_time(*match.group(5, 6, 7, 8))
+            body = "\n".join(part.strip() for part in lines[index + 1 :]).strip()
+            if end > start:
+                cues.append({"start": round(start, 3), "end": round(end, 3), "text": body})
+            break
+    cues.sort(key=lambda cue: cue["start"])
+    return cues
+
+
+def read_subtitles(video: Path) -> list[dict[str, Any]]:
+    try:
+        return parse_srt(subtitle_path(video).read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return []
+
+
+def read_subtitle_meta(video: Path) -> dict[str, Any]:
+    meta = subtitle_meta_path(video)
+    if not meta.is_file():
+        return {}
+    try:
+        data = json.loads(meta.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def format_timestamp(seconds: float, separator: str) -> str:
+    millis = int(round(seconds * 1000))
+    hours, millis = divmod(millis, 3_600_000)
+    minutes, millis = divmod(millis, 60_000)
+    secs, millis = divmod(millis, 1000)
+    return f"{hours:02d}:{minutes:02d}:{secs:02d}{separator}{millis:03d}"
+
+
+def cue_lines(text: str) -> list[str]:
+    # Blank lines end an SRT/VTT cue, so they are dropped inside the text.
+    return [line.strip() for line in text.split("\n") if line.strip()]
+
+
+def format_srt(cues: list[dict[str, Any]]) -> str:
+    blocks = []
+    for index, cue in enumerate(cues, start=1):
+        timing = (
+            f"{format_timestamp(cue['start'], ',')} --> "
+            f"{format_timestamp(cue['end'], ',')}"
+        )
+        blocks.append("\n".join([str(index), timing, *cue_lines(cue["text"])]))
+    return "\n\n".join(blocks) + ("\n" if blocks else "")
+
+
+def format_vtt(cues: list[dict[str, Any]]) -> str:
+    blocks = ["WEBVTT"]
+    for cue in cues:
+        timing = (
+            f"{format_timestamp(cue['start'], '.')} --> "
+            f"{format_timestamp(cue['end'], '.')}"
+        )
+        text = "\n".join(cue_lines(cue["text"]))
+        text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        blocks.append(timing + ("\n" + text if text else ""))
+    return "\n\n".join(blocks) + "\n"
+
+
+def normalize_cues(raw: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw, list):
+        raise ValueError("The 'cues' field must be an array.")
+    if len(raw) > MAX_CUES:
+        raise ValueError(f"Too many cues (maximum {MAX_CUES}).")
+    cues: list[dict[str, Any]] = []
+    for index, item in enumerate(raw):
+        if not isinstance(item, dict):
+            raise ValueError(f"Cue {index + 1} is not an object.")
+        start = item.get("start")
+        end = item.get("end")
+        if (
+            isinstance(start, bool)
+            or isinstance(end, bool)
+            or not isinstance(start, (int, float))
+            or not isinstance(end, (int, float))
+            or not math.isfinite(start)
+            or not math.isfinite(end)
+        ):
+            raise ValueError(f"Cue {index + 1} has invalid timestamps.")
+        if start < 0:
+            raise ValueError(f"Cue {index + 1} starts before zero.")
+        if end <= start:
+            raise ValueError(f"Cue {index + 1} must end after it starts.")
+        text = item.get("text")
+        if not isinstance(text, str):
+            raise ValueError(f"Cue {index + 1} text must be a string.")
+        if len(text) > MAX_CUE_TEXT:
+            raise ValueError(f"Cue {index + 1} text is too long.")
+        text = "\n".join(cue_lines(text))
+        if not text:
+            continue
+        cues.append({"start": round(start, 3), "end": round(end, 3), "text": text})
+    cues.sort(key=lambda cue: cue["start"])
+    return cues
+
+
+def write_text_atomic(path: Path, content: str, prefix: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, temporary = tempfile.mkstemp(prefix=prefix, suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            stream.write(content)
+        os.replace(temporary, path)
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+
+
+def write_subtitles(
+    video: Path, cues: list[dict[str, Any]], reviewed: bool | None
+) -> dict[str, Any]:
+    srt = subtitle_path(video)
+    content = format_srt(cues)
+    try:
+        current = srt.read_text(encoding="utf-8") if srt.is_file() else None
+    except (OSError, UnicodeDecodeError):
+        current = None
+    # Never create an empty .srt: make_subtitles.py skips clips that have one.
+    if content != current and (cues or current is not None):
+        backup = subtitle_backup_path(video)
+        if srt.is_file() and not backup.exists():
+            shutil.copy2(srt, backup)
+        write_text_atomic(srt, content, ".subs-")
+
+    meta = read_subtitle_meta(video)
+    if reviewed is not None and reviewed != (meta.get("reviewed") is True):
+        meta = {
+            "reviewed": reviewed,
+            "reviewed_at": (
+                datetime.now(timezone.utc).isoformat(timespec="seconds")
+                if reviewed
+                else None
+            ),
+        }
+        write_text_atomic(
+            subtitle_meta_path(video),
+            json.dumps(meta, ensure_ascii=False, indent=2) + "\n",
+            ".subs-",
+        )
+    return meta
+
+
+def subtitles_payload(video: Path) -> dict[str, Any]:
+    meta = read_subtitle_meta(video)
+    return {
+        "video": relative_to_root(video),
+        "exists": subtitle_path(video).is_file(),
+        "hasBackup": subtitle_backup_path(video).is_file(),
+        "cues": read_subtitles(video),
+        "reviewed": meta.get("reviewed") is True,
+        "reviewedAt": meta.get("reviewed_at"),
+    }
 
 
 def normalize_clips(raw: Any) -> list[dict[str, Any]]:
@@ -136,22 +351,12 @@ def normalize_clips(raw: Any) -> list[dict[str, Any]]:
 
 
 def write_clips(sidecar: Path, video: Path, clips: list[dict[str, Any]]) -> None:
-    sidecar.parent.mkdir(parents=True, exist_ok=True)
     payload = {"video": relative_to_root(video), "clips": clips}
-    handle, temporary = tempfile.mkstemp(
-        prefix=".clips-", suffix=".tmp", dir=sidecar.parent
+    write_text_atomic(
+        sidecar,
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+        ".clips-",
     )
-    try:
-        with os.fdopen(handle, "w", encoding="utf-8") as stream:
-            json.dump(payload, stream, ensure_ascii=False, indent=2)
-            stream.write("\n")
-        os.replace(temporary, sidecar)
-    except BaseException:
-        try:
-            os.unlink(temporary)
-        except OSError:
-            pass
-        raise
 
 
 def parse_range(header: str | None, size: int) -> tuple[int, int] | None:
@@ -221,6 +426,14 @@ class ClipHandler(BaseHTTPRequestHandler):
             self.handle_get_clips(parsed.query)
             return
 
+        if path == "/api/subtitles":
+            self.handle_get_subtitles(parsed.query)
+            return
+
+        if path == "/api/subtitles.vtt":
+            self.handle_get_vtt(parsed.query)
+            return
+
         if path.startswith("/media/"):
             self.serve_media(path[len("/media/") :])
             return
@@ -240,43 +453,52 @@ class ClipHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path != "/api/clips":
-            self.send_error_json(HTTPStatus.NOT_FOUND, "Not found.")
+        if parsed.path == "/api/clips":
+            self.handle_post_clips(parsed.query)
             return
-        self.handle_post_clips(parsed.query)
+        if parsed.path == "/api/subtitles":
+            self.handle_post_subtitles(parsed.query)
+            return
+        self.send_error_json(HTTPStatus.NOT_FOUND, "Not found.")
 
-    def handle_get_clips(self, query: str) -> None:
+    def video_from_query(self, query: str) -> Path | None:
         params = urllib.parse.parse_qs(query)
         video_value = (params.get("video") or [""])[0]
         try:
-            video = resolve_video(video_value)
+            return resolve_video(video_value)
         except ValueError as error:
             self.send_error_json(HTTPStatus.BAD_REQUEST, str(error))
-            return
-        clips = read_clips(sidecar_path(video))
-        self.send_json({"video": relative_to_root(video), "clips": clips})
+            return None
 
-    def handle_post_clips(self, query: str) -> None:
-        params = urllib.parse.parse_qs(query)
-        video_value = (params.get("video") or [""])[0]
-        try:
-            video = resolve_video(video_value)
-        except ValueError as error:
-            self.send_error_json(HTTPStatus.BAD_REQUEST, str(error))
-            return
-
+    def read_json_body(self) -> tuple[bool, Any]:
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             length = 0
         if length <= 0 or length > 5_000_000:
             self.send_error_json(HTTPStatus.BAD_REQUEST, "Invalid request body.")
-            return
+            return False, None
 
         try:
-            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            return True, json.loads(self.rfile.read(length).decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             self.send_error_json(HTTPStatus.BAD_REQUEST, "Invalid JSON.")
+            return False, None
+
+    def handle_get_clips(self, query: str) -> None:
+        video = self.video_from_query(query)
+        if video is None:
+            return
+        clips = read_clips(sidecar_path(video))
+        self.send_json({"video": relative_to_root(video), "clips": clips})
+
+    def handle_post_clips(self, query: str) -> None:
+        video = self.video_from_query(query)
+        if video is None:
+            return
+
+        ok, payload = self.read_json_body()
+        if not ok:
             return
 
         try:
@@ -293,6 +515,49 @@ class ClipHandler(BaseHTTPRequestHandler):
                 "sidecar": relative_to_root(sidecar_path(video)),
             }
         )
+
+    def handle_get_subtitles(self, query: str) -> None:
+        video = self.video_from_query(query)
+        if video is None:
+            return
+        self.send_json(subtitles_payload(video))
+
+    def handle_get_vtt(self, query: str) -> None:
+        video = self.video_from_query(query)
+        if video is None:
+            return
+        if not subtitle_path(video).is_file():
+            self.send_error_json(HTTPStatus.NOT_FOUND, "Subtitles not found.")
+            return
+        body = format_vtt(read_subtitles(video)).encode("utf-8")
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/vtt; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def handle_post_subtitles(self, query: str) -> None:
+        video = self.video_from_query(query)
+        if video is None:
+            return
+
+        ok, payload = self.read_json_body()
+        if not ok:
+            return
+        if not isinstance(payload, dict):
+            self.send_error_json(HTTPStatus.BAD_REQUEST, "Expected a JSON object.")
+            return
+
+        reviewed = payload.get("reviewed")
+        try:
+            cues = normalize_cues(payload.get("cues"))
+            write_subtitles(video, cues, reviewed if isinstance(reviewed, bool) else None)
+        except (ValueError, OSError) as error:
+            self.send_error_json(HTTPStatus.BAD_REQUEST, str(error))
+            return
+
+        self.send_json(subtitles_payload(video))
 
     def serve_static(self, name: str, head_only: bool = False) -> None:
         path = ROOT / name

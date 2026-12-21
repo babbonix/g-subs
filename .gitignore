@@ -17,3 +17,6 @@ Thumbs.db
 *~
 .idea/
 .vscode/
+
+# Service data on the box / local runs
+service/.env

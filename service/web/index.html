@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0b">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23f2f2f3'/><rect x='8' y='10' width='16' height='12' rx='2' fill='%230a0a0b'/><path d='M11 18h4M17 18h4M11 14h2M15 14h6' stroke='%23f2f2f3' stroke-width='1.6' stroke-linecap='round'/></svg>">
+<title>Sottotitoli · mini PC</title>
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-captions" viewBox="0 0 24 24"><rect width="18" height="14" x="3" y="5" rx="2"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></symbol>
+  <symbol id="i-thermo" viewBox="0 0 24 24"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24"><path d="M4 14a1 1 0 0 1-.78-1.630l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="i-drive" viewBox="0 0 24 24"><path d="M22 12H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.790 1.110z"/><path d="M6 16h.01M10 16h.01"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.38 3.62a1 1 0 0 1 3 3L7.37 18.64a2 2 0 0 1-.86.5l-2.87.84a.5.5 0 0 1-.62-.62l.84-2.87a2 2 0 0 1 .5-.86z"/></symbol>
+</svg>
+
+<main id="signin" class="shell narrow" hidden>
+  <span class="logo"><svg class="i"><use href="#i-captions"/></svg></span>
+  <h1>Sottotitoli</h1>
+  <p id="signin-msg" class="muted">Trascrizione in greco sul mini PC. Entra con il tuo account del homelab; se non ce l'hai, chiedi un invito a Davide.</p>
+  <a id="signin-link" class="btn primary block" href="#">Accedi</a>
+</main>
+
+<main id="app" class="shell" hidden>
+  <header class="head">
+    <div class="who">
+      <span class="avatar" id="avatar">•</span>
+      <div>
+        <h1>Sottotitoli</h1>
+        <p class="muted" id="who"></p>
+      </div>
+    </div>
+    <a class="btn ghost" href="https://accounts.davideghiotto.it">Account <svg class="i"><use href="#i-out"/></svg></a>
+  </header>
+
+  <h2 class="label">Mini PC</h2>
+  <section class="stats" id="status" aria-live="polite">
+    <div class="card stat"><span class="k"><svg class="i"><use href="#i-thermo"/></svg>Temperatura</span><b id="s-temp">–</b><span class="muted small" id="s-gpu"></span></div>
+    <div class="card stat"><span class="k"><svg class="i"><use href="#i-zap"/></svg>Consumo</span><b id="s-power">–</b></div>
+    <div class="card stat"><span class="k"><svg class="i"><use href="#i-clock"/></svg>Coda</span><b id="s-queue">–</b><span class="muted small" id="s-eta"></span></div>
+    <div class="card stat"><span class="k"><svg class="i"><use href="#i-drive"/></svg>Spazio</span><b id="s-disk">–</b><span class="muted small" id="s-disk-of"></span><div class="meter"><i id="s-disk-bar"></i></div></div>
+  </section>
+
+  <section class="card">
+    <h2 class="title"><svg class="i"><use href="#i-upload"/></svg>Carica video o audio</h2>
+    <label class="drop" id="drop" for="files">
+      <input type="file" id="files" multiple accept="video/*,audio/*,.mkv,.mp4,.mov,.m4a,.flac,.wav,.mp3">
+      <span class="drop-icon"><svg class="i"><use href="#i-upload"/></svg></span>
+      <span><b>Trascina qui i file</b> o clicca per sceglierli</span>
+      <span class="muted small">Clip o film interi. Il video viene cancellato appena estratto l'audio.</span>
+    </label>
+    <div class="opts">
+      <label>Lingua <select id="language"></select></label>
+      <label class="grow">Modello <select id="preset"></select></label>
+    </div>
+    <details>
+      <summary>Glossario del film <span class="muted">(facoltativo)</span></summary>
+      <p class="muted small">Un nome per riga, come va scritto. Per correggere una forma sbagliata: <code>Τζούτι Χόμπς =&gt; Τζούντι Χοπς</code>.</p>
+      <textarea id="glossary" rows="5" placeholder="Τζούντι Χοπς&#10;Νικ Γουάιλντ&#10;Ζωούπολη"></textarea>
+    </details>
+    <ul id="uploads" class="rows"></ul>
+  </section>
+
+  <section class="card">
+    <div class="row-head">
+      <h2 class="title"><svg class="i"><use href="#i-list"/></svg>Lavori</h2>
+      <label id="all-wrap" class="check muted small" hidden><input type="checkbox" id="all"> mostra tutti</label>
+    </div>
+    <p id="empty" class="muted small" hidden>Nessun lavoro ancora: carica un file qui sopra.</p>
+    <ul id="jobs" class="rows"></ul>
+  </section>
+
+  <section class="card" id="editor" hidden>
+    <div class="row-head">
+      <h2 class="title"><svg class="i"><use href="#i-pen"/></svg><span id="ed-title">Revisione</span></h2>
+      <div class="actions">
+        <button id="ed-save" class="btn primary sm">Salva</button>
+        <button id="ed-close" class="btn quiet sm">Chiudi</button>
+      </div>
+    </div>
+    <p class="muted small"><span id="ed-count"></span> · le righe evidenziate vanno controllate.</p>
+    <ol id="cues" class="cues"></ol>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary class="title"><svg class="i"><use href="#i-term"/></svg>Usarlo da terminale</summary>
+      <p class="muted small">Crea un token personale e impostalo prima di lanciare <code>make_subtitles.py</code>: l'audio viene estratto sul tuo computer e caricato già leggero.</p>
+      <pre class="code" id="cli-example">export GSUBS_URL=<span id="origin"></span>
+export GSUBS_TOKEN=gst_…
+python3 make_subtitles.py --engine remote</pre>
+      <div class="opts">
+        <input id="token-label" class="grow" placeholder="Nome del token, es. Mac di Matteo" maxlength="60">
+        <button id="token-new" class="btn ghost">Crea token</button>
+      </div>
+      <p id="token-out" class="callout" hidden></p>
+      <ul id="tokens" class="rows tight"></ul>
+    </details>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>
